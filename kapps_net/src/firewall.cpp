@@ -67,6 +67,12 @@ void Firewall::applyRules(const FirewallParams &params)
     _pPlatformFirewall->applyRules(params);
 }
 
+bool Firewall::needsRetry() const
+{
+    assert(_pPlatformFirewall); // Class invariant
+    return _pPlatformFirewall->needsRetry();
+}
+
 #if defined(KAPPS_CORE_OS_MACOS)
 void Firewall::aboutToConnectToVpn()
 {

@@ -24,8 +24,11 @@
 
 namespace
 {
-    // Our WFP sublayer key (taken from win/win_firewall.cpp)
-    const QString subLayerKey = BRAND_WINDOWS_WFP_SUBLAYER_GUID;
+    // Our WFP sublayer keys (taken from win/win_firewall.cpp)
+    const QStringList subLayerKeys {
+        BRAND_WINDOWS_WFP_SUBLAYER_GUID,
+        QUuid{GUID BRAND_WINDOWS_WFP_PROTECT_SUBLAYER}.toString()
+    };
 
     // Map WFP names to human-readable names
     const QHash<QString, QString> wfpNameMap {
@@ -75,7 +78,7 @@ void WfpFilters::parseXml()
         QDomNode node = items.item(i);
         QDomElement el = node.firstChildElement("subLayerKey");
 
-        if (el.text() == subLayerKey)
+        if (subLayerKeys.contains(el.text()))
         {
             int weight = dig(node, {"weight", "uint8"}).toInt();
             QString ipVersion = tr(dig(node, {"layerKey"}));

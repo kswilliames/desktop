@@ -113,6 +113,15 @@ private slots:
         QCOMPARE(wfp.render(), validParsedOutput);
     }
 
+    // The filters for restricted processes are in a different sublayer
+    void testProtectSublayer()
+    {
+        QByteArray xml{validXml};
+        xml.replace(BRAND_WINDOWS_WFP_SUBLAYER_GUID,
+                    QUuid{GUID BRAND_WINDOWS_WFP_PROTECT_SUBLAYER}.toByteArray());
+        QCOMPARE(WfpFilters{xml}.render(), validParsedOutput);
+    }
+
     void testMissingFields()
     {
         QTest::ignoreMessage(QtSystemMsg, QRegularExpression{"No such element: action"});

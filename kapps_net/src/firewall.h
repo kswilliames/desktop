@@ -93,6 +93,9 @@ public:
 
 public:
     virtual void applyRules(const FirewallParams &params) = 0;
+    // Whether the last rules might not be in effect, so they should be applied
+    // again soon
+    virtual bool needsRetry() const {return false;}
     void toggleSplitTunnel(const FirewallParams &params);
     virtual void startSplitTunnel(const FirewallParams& params) = 0;
     virtual void updateSplitTunnel(const FirewallParams &params) = 0;
@@ -117,6 +120,9 @@ public:
 
 public:
     void applyRules(const FirewallParams &params);
+    // Whether the rules might not be in effect due to an error that could be
+    // temporary.  If so, apply them again after a while.
+    bool needsRetry() const;
 
 #if defined(KAPPS_CORE_OS_MACOS)
     // On macOS only, this API should be called just before attempting to

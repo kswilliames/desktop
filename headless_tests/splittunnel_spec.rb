@@ -122,6 +122,71 @@ describe "Split tunnel" do
                 bypass_vpn_result = Retriable.run(attempts: 5, delay: 1, expect: true) { SplitTunnel.can_connect(@bypass_vpn_query) }
                 expect(bypass_vpn_result).to be_truthy 
             end
+            it "When an \"Only VPN\" app opened its socket before connecting" do
+                skip("Only applies to Windows") unless SystemUtil.windows?
+                PiaCtl.disconnect unless PiaCtl.get("connectionstate") == "Disconnected"
+                PiaCtl.set_unstable("splitTunnelEnabled", false)
+                app = UdpSocketApp.new
+                begin
+                    # The app has to work before the rules apply
+                    local_ip = app.wait_for_ip
+
+                    SplitTunnel.setup_split_tunnel_default_route(defaultTunnelAction)
+                    PiaCtl.set_unstable("splitTunnelRules", [{linkTarget: "", mode: "include", path: UdpSocketApp::PATH}])
+                    PiaCtl.connect
+                    sleep(2)
+
+                    # Its traffic can be blocked or use the VPN, but can't go outside the VPN
+                    expect(app.collect_ips(5)).not_to include(local_ip)
+                ensure
+                    app.stop
+                end
+            end
+            {
+                "split tunnel is turned off" => ["splitTunnelEnabled", false],
+                "an \"Only VPN\" app is removed" => ["splitTunnelRules", []],
+                "an \"Only VPN\" app is changed to \"Bypass VPN\"" =>
+                    ["splitTunnelRules", [{linkTarget: "", mode: "exclude", path: UdpSocketApp::PATH}]]
+            }.each do |change, (setting, value)|
+                it "When #{change} while connected, the app is limited to the VPN until reconnecting", :aggregate_failures do
+                    skip("Only applies to Windows") unless SystemUtil.windows?
+                    PiaCtl.disconnect unless PiaCtl.get("connectionstate") == "Disconnected"
+                    PiaCtl.set_unstable("splitTunnelEnabled", false)
+                    local_ip = UdpSocketApp.run { |app| app.wait_for_ip }
+
+                    SplitTunnel.setup_split_tunnel_default_route(defaultTunnelAction)
+                    PiaCtl.set_unstable("splitTunnelRules", [{linkTarget: "", mode: "include", path: UdpSocketApp::PATH}])
+                    PiaCtl.connect
+                    UdpSocketApp.run do |app|
+                        vpn_ip = app.wait_for_ip
+                        expect(vpn_ip).not_to eq(local_ip)
+
+                        PiaCtl.set_unstable(setting, value)
+                        # The app still works, and only uses the VPN
+                        expect(app.collect_ips(5).uniq).to eq([vpn_ip])
+                        # That's also true if it's restarted
+                        sleep(2)
+                        UdpSocketApp.run do |restarted_app|
+                            expect(restarted_app.wait_for_ip).to eq(vpn_ip)
+                            expect(restarted_app.collect_ips(3).uniq).to eq([vpn_ip])
+                        end
+                    end
+
+                    # The change applies after reconnecting.  Check this with
+                    # the changes that let the app connect outside the VPN.
+                    bypasses = value.is_a?(Array) && (value.any? || defaultTunnelAction == :bypassVpn)
+                    if bypasses
+                        # Reconnect without disconnecting for one of them
+                        PiaCtl.disconnect if value.empty?
+                        PiaCtl.connect
+                        # PIA is still connected at first when it reconnects, so
+                        # start the app again until it's outside the VPN
+                        Timeout.timeout(60) do
+                            sleep(0.5) until UdpSocketApp.run { |app| app.collect_ips(3).uniq } == [local_ip]
+                        end
+                    end
+                end
+            end
         end
     end
 end
